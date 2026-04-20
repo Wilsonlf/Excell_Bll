@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <title>BLL → Excel / Word</title>
+
+  <!-- Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <!-- Word -->
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial;
+      max-width: 900px;
+      margin: auto;
+      padding: 20px;
+      background: #f4f4f4;
+    }
+
+    h2 {
+      text-align: center;
+    }
+
+    textarea {
+      width: 100%;
+      height: 200px;
+      padding: 10px;
+      font-family: monospace;
+    }
+
+    .botoes {
+      margin-top: 10px;
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    .excel {
+      background: #217346;
+      color: white;
+    }
+
+    .word {
+      background: #2b579a;
+      color: white;
+    }
+
+    .limpar {
+      background: #999;
+      color: white;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h2>Converter tabela BLL</h2>
+
+  <textarea id="input" placeholder="Cole aqui o HTML da tabela..."></textarea>
+
+  <div class="botoes">
+    <button class="excel" onclick="gerarExcel()">Gerar Excel</button>
+    <button class="word" onclick="gerarWord()">Gerar Word</button>
+    <button class="limpar" onclick="limpar()">Limpar</button>
+  </div>
+
+  <script>
+    function limpar() {
+      document.getElementById("input").value = "";
+    }
+
+    function extrairDados(html) {
+      html = html.replace(/&nbsp;/g, '');
+
+      const headers = [...html.matchAll(/<th>(.*?)<\/th>/g)]
+        .map(h => h[1].replace(/<.*?>/g, '').trim());
+
+      const tdMatches = [...html.matchAll(/<td>(.*?)<\/td>/g)]
+        .map(td => td[1].trim());
+
+      const colunas = headers.length;
+      let linhas = [];
+
+      for (let i = 0; i < tdMatches.length; i += colunas) {
+        let linha = tdMatches.slice(i, i + colunas);
+
+        // Formatar CNPJ (coluna 1)
+        if (linha[1]) {
+          linha[1] = formatarCNPJ(linha[1]);
+        }
+
+        linhas.push(linha);
+      }
+
+      return { headers, linhas };
+    }
+
+    function formatarCNPJ(cnpj) {
+      cnpj = cnpj.replace(/\D/g, '');
+
+      if (cnpj.length !== 14) return cnpj;
+
+      return cnpj.replace(
+        /^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,
+        '$1.$2.$3/$4-$5'
+      );
+    }
+
+    // ===== EXCEL =====
+    function gerarExcel() {
+      const html = document.getElementById("input").value;
+
+      if (!html) {
+        alert("Cole o HTML primeiro!");
+        return;
+      }
+
+      const { headers, linhas } = extrairDados(html);
+
+      const dados = [headers, ...linhas];
+
+      const ws = XLSX.utils.aoa_to_sheet(dados);
+      const wb = XLSX.utils.book_new();
+
+      XLSX.utils.book_append_sheet(wb, ws, "Tabela");
+
+      XLSX.writeFile(wb, "tabela.xlsx");
+    }
+
+    // ===== WORD =====
+    async function gerarWord() {
+      const html = document.getElementById("input").value;
+
+      if (!html) {
+        alert("Cole o HTML primeiro!");
+        return;
+      }
+
+      const { headers, linhas } = extrairDados(html);
+
+      const tabela = new window.docx.Table({
+        rows: [
+          new window.docx.TableRow({
+            children: headers.map(h =>
+              new window.docx.TableCell({
+                children: [new window.docx.Paragraph(h)]
+              })
+            )
+          }),
+          ...linhas.map(linha =>
+            new window.docx.TableRow({
+              children: linha.map(c =>
+                new window.docx.TableCell({
+                  children: [new window.docx.Paragraph(String(c))]
+                })
+              )
+            })
+          )
+        ]
+      });
+
+      const doc = new window.docx.Document({
+        sections: [
+          {
+            children: [tabela]
+          }
+        ]
+      });
+
+      const blob = await window.docx.Packer.toBlob(doc);
+
+      saveAs(blob, "tabela.docx");
+    }
+
+  </script>
+
+</body>
+
+</html>
